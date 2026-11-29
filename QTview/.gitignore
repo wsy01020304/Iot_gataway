@@ -1,0 +1,10 @@
+build/
+deploy/
+tests/release/
+tests/debug/
+tests/Makefile*
+tests/.qmake.stash
+*.user
+*.sqlite*
+*.csv
+.env

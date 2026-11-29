@@ -1,0 +1,10 @@
+debug/ui_test.o
+debug/mainwindow.o
+debug/protocol.o
+debug/acquisition.o
+debug/storage.o
+debug/plot.o
+debug/moc_mainwindow.o
+debug/moc_acquisition.o
+debug/moc_storage.o
+debug/moc_plot.o

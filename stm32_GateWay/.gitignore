@@ -1,0 +1,11 @@
+App/Inc/gateway_secrets.h
+build/
+MDK-ARM/Objects/
+MDK-ARM/Listings/
+MDK-ARM/gateway/
+*.uvguix.*
+*.uvoptx
+*.bak
+*.mxproject
+tools/cubemx.log
+gateway/

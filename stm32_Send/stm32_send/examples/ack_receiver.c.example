@@ -1,0 +1,59 @@
+/* Receiver-side integration example, NOT part of the sender build.
+ * Reuse telemetry_protocol + lora_radio + sx126x_hal_stm32 with the receiver's
+ * actual main.h pin macros / SPI handle and the SAME radio configuration.
+ * Call AckReceiver_Init() after GPIO/SPI/TIM initialization and call
+ * AckReceiver_Process() frequently. Radio IRQ should call Radio_NotifyIrq().
+ * Receiver_AcceptData must return nonzero only after the application accepted
+ * the sample; repeated DATA must be accepted idempotently and ACKed again.
+ */
+#include "main.h"
+#include "lora_radio.h"
+#include "telemetry_protocol.h"
+
+extern int Receiver_AcceptData(const TelemetryPacket *packet); /* 接收端实现此函数；接受新数据及已接受的重复包时返回非零。 */
+static enum { LISTEN, ACK_DELAY, ACK_TX } receiver_state; /* 接收端依次处于监听、ACK 延时和 ACK 发射状态。 */
+static uint8_t ack[TELEMETRY_FRAME_SIZE];
+static uint32_t changed_at, recover_at;
+static int receiver_ready;
+
+void AckReceiver_Init(void)
+{
+    receiver_state=LISTEN;
+    receiver_ready=Radio_Init()&&Radio_Receive(3000); /* 初始化无线模块并开启三秒接收，超时后需重开。 */
+    recover_at=HAL_GetTick();
+}
+void AckReceiver_Process(void)
+{
+    uint8_t frame[TELEMETRY_FRAME_SIZE],size;
+    TelemetryPacket packet;
+    RadioEvent event;
+    uint32_t now=HAL_GetTick();
+    if(!receiver_ready){
+        if((uint32_t)(now-recover_at)>=3000U)AckReceiver_Init(); /* 无线异常时每三秒尝试恢复，避免频繁复位。 */
+        return;
+    }
+    if(receiver_state==ACK_DELAY){
+        if((uint32_t)(now-changed_at)>=25U){ /* 给发送端从 TX 切换到 RX 留约 25 毫秒。 */
+            receiver_ready=Radio_Send(ack); /* 发射已编码的 ACK；此时尚未完成空中发送。 */
+            receiver_state=ACK_TX;changed_at=HAL_GetTick();
+        }
+        return;
+    }
+    event=Radio_Poll(frame,&size);
+    if(event==RADIO_FAULT){receiver_ready=0;recover_at=now;return;}
+    if(receiver_state==ACK_TX){
+        if(event==RADIO_TX_DONE||event==RADIO_TIMEOUT||(uint32_t)(now-changed_at)>=1000U){ /* ACK 发射结束或超时后重新监听，避免停在发射状态。 */
+            receiver_state=LISTEN;receiver_ready=Radio_Receive(3000);recover_at=now;
+        }
+        return;
+    }
+    if(event==RADIO_RX_DONE&&Telemetry_Decode(&packet,frame,size)&&
+       packet.type==TELEMETRY_DATA&&Receiver_AcceptData(&packet)){ /* 仅对协议有效且被应用接受的 DATA 回复 ACK，重复包也要回复。 */
+        packet.type=TELEMETRY_ACK; /* 只改类型，其余节点号、序号和温湿度必须原样回显。 */
+        if(Telemetry_Encode(ack,&packet)){ /* 重新编码并计算 CRC，不能直接沿用 DATA 的旧校验值。 */
+            receiver_state=ACK_DELAY;changed_at=HAL_GetTick();
+            return;
+        }
+    }
+    if(event!=RADIO_NONE){receiver_ready=Radio_Receive(3000);recover_at=now;} /* 坏包、超时等事件后重开接收，保证持续监听。 */
+}

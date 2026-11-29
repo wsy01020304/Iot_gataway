@@ -1,0 +1,1 @@
+/* ESP task host test uses the fake RTOS declarations from gateway.h. */

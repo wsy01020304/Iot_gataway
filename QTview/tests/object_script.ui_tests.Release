@@ -1,0 +1,10 @@
+release/ui_test.o
+release/mainwindow.o
+release/protocol.o
+release/acquisition.o
+release/storage.o
+release/plot.o
+release/moc_mainwindow.o
+release/moc_acquisition.o
+release/moc_storage.o
+release/moc_plot.o
